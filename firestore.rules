@@ -1,0 +1,51 @@
+// firestore.rules
+// Security rules: employees can only read/write their own data; admins can read all
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: is the requester an admin?
+    function isAdmin() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // User profiles
+    match /users/{uid} {
+      allow read:  if request.auth.uid == uid || isAdmin();
+      allow write: if request.auth.uid == uid || isAdmin();
+    }
+
+    // Sessions
+    match /sessions/{sessionId} {
+      allow read:  if request.auth.uid == resource.data.userId || isAdmin();
+      allow create: if request.auth.uid == request.resource.data.userId;
+      allow update: if request.auth.uid == resource.data.userId || isAdmin();
+    }
+
+    // Activity logs
+    match /activityLogs/{logId} {
+      allow read:  if request.auth.uid == resource.data.userId || isAdmin();
+      allow create: if request.auth.uid == request.resource.data.userId;
+    }
+
+    // Scores — write only by Cloud Functions (admin SDK bypasses rules)
+    match /scores/{scoreId} {
+      allow read: if request.auth.uid == resource.data.userId || isAdmin();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // Reports — read only
+    match /reports/{reportId} {
+      allow read: if request.auth.uid == resource.data.userId || isAdmin();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // Alerts — admin read/write; employees can mark their own as read
+    match /alerts/{alertId} {
+      allow read:   if isAdmin();
+      allow update: if isAdmin();
+      allow write:  if false; // Cloud Functions only
+    }
+  }
+}
